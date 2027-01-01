@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}/* old handmade paper, typewriter ink, turning leaves */
-#msg,.txt{position:absolute;inset:30px 12px 34px;text-align:left;color:#17110c;font:400 clamp(12.5px,calc(var(--pw)*.076),18px)/1.55 "Special Elite","Courier New",monospace;overflow-y:auto;scrollbar-width:none;overflow-wrap:anywhere;text-shadow:0 0 1px rgba(23,17,12,.35)}
+#msg,.txt{position:absolute;inset:30px 12px 34px;text-align:left;color:#17110c;font:400 clamp(10.5px,calc(var(--pw)*.06),14px)/1.6 "Special Elite","Courier New",monospace;overflow-y:auto;scrollbar-width:none;overflow-wrap:anywhere;text-shadow:0 0 1px rgba(23,17,12,.35)}
 #msg h2,.txt h2{margin:0 0 10px;font:400 1.2em/1.4 "Special Elite","Courier New",monospace}
 .txt p{margin:0 0 8px;white-space:pre-wrap}.txt .sign{margin-top:12px}
 .page.right,.side#frontSide{clip-path:polygon(0 0,18% .5%,37% 0,61% .6%,82% .1%,99% .7%,99.2% 17%,100% 34%,98.9% 52%,99.8% 71%,99% 86%,99.6% 99.3%,78% 100%,55% 99.3%,33% 99.9%,14% 99.4%,0 100%)}
@@ -7,10 +7,13 @@
 #photos,.ph{filter:sepia(.18);box-shadow:0 2px 8px rgba(50,30,10,.4)}
 .slide{transition:none}
 .turn{position:absolute;top:0;width:var(--pw);height:var(--ph);transform-style:preserve-3d;z-index:6;pointer-events:none}
-.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;background-size:100% 100%;overflow:hidden}
+.seg{position:absolute;top:0;height:100%;transform-origin:0 50%;transform-style:preserve-3d}
+.face{position:absolute;inset:0 -.7px 0 0;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .face.b{transform:rotateY(180deg)}
-.face::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(45,25,8,.45),transparent 35%,rgba(255,240,205,.18) 70%,rgba(45,25,8,.25));opacity:0;animation:curl 1.4s ease-in-out}
-@keyframes curl{50%{opacity:1}}
+.pg{position:absolute;top:0;width:var(--pw);height:100%;background-size:100% 100%}
+.sh{position:absolute;inset:0}
+.cast{position:absolute;inset:0;z-index:5;pointer-events:none}
+.page.left,.page.right,#photos,#msg{touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .ph{position:absolute;inset:14px 12px 62px}.ph img{width:100%;height:100%;object-fit:cover}
 </style></head><body>
 <title>A New Year letter</title>
@@ -570,39 +573,93 @@ photos.forEach((src,i)=>{
 });
 /* picture, words and song change together, with a real page turn */
 let endTurn=null;
-function face(cls,side,k){
-  const f=document.createElement("div"); f.className="face "+cls;
+function pageOf(side,k){
+  const f=document.createElement("div"); f.className="pg";
   f.style.backgroundImage=$(side==="left"?"#left":".page.right").style.backgroundImage;
   const c=document.createElement("div");
   if(side==="left"){c.className="ph"; const im=new Image(); im.src=photos[k]; im.alt=""; c.append(im)}
   else{c.className="txt"; linesFor(k).forEach(([tag,t,s])=>{const el=document.createElement(tag); el.textContent=t; if(s)el.className=s; c.append(el)})}
   f.append(c); return f;
 }
+/* a leaf made of narrow hinged strips, so the paper can bend */
+function makeLeaf(frontK,backK){
+  const N=10, pw=book.clientWidth/2, w=pw/N, t=document.createElement("div"), cast=document.createElement("div");
+  t.className="turn"; t.style.left=pw+"px"; t.setAttribute("aria-hidden","true"); cast.className="cast";
+  const front=pageOf("right",frontK), back=pageOf("left",backK), segs=[]; let parent=t;
+  for(let i=0;i<N;i++){
+    const s=document.createElement("div"); s.className="seg"; s.style.width=w+"px"; s.style.left=(i?w:0)+"px";
+    const sh=["a","b"].map((cls,n)=>{const f=document.createElement("div"); f.className="face "+cls;
+      const pg=(n?back:front).cloneNode(true); pg.style.left=-(n?pw-(i+1)*w:i*w)+"px";
+      const d=document.createElement("div"); d.className="sh"; f.append(pg,d); s.append(f); return d});
+    parent.append(s); parent=s; segs.push({s,sh});
+  }
+  book.append(cast,t);
+  return {
+    set(p){
+      const bend=Math.sin(Math.PI*p); let prev=0, x=pw;
+      segs.forEach((g,i)=>{
+        const a=Math.max(-180,Math.min(0,-180*p+bend*(34-68*i/(N-1))));
+        g.s.style.transform=`rotateY(${a-prev}deg)`;
+        const dark=v=>`rgba(48,26,6,${(Math.abs(Math.sin(v*Math.PI/180))*.42).toFixed(3)})`, from=i?prev:a;
+        g.sh[0].style.background=`linear-gradient(90deg,${dark(from)},${dark(a)})`;
+        g.sh[1].style.background=`linear-gradient(270deg,${dark(from)},${dark(a)})`;
+        prev=a; x+=w*Math.cos(a*Math.PI/180);
+      });
+      cast.style.opacity=bend;
+      cast.style.background=`linear-gradient(90deg,transparent ${x-40}px,rgba(30,14,2,.42) ${x}px,transparent ${x+30}px)`;
+    },
+    remove(){t.remove(); cast.remove()}
+  };
+}
 const mark=()=>{[...box.children].forEach((s,k)=>s.classList.toggle("on",k===idx)); [...dots.children].forEach((d,k)=>d.classList.toggle("on",k===idx))};
+function beginTurn(n){
+  const old=idx, fwd=n>old; let q=0, raf=0;
+  clearTimeout(auto); clearTimeout(typing); finish=null;
+  const leaf=makeLeaf(fwd?old:n, fwd?n:old);
+  if(fwd) msg.textContent=""; else{idx=n; mark()}
+  const set=v=>{q=Math.max(0,Math.min(1,v)); leaf.set(fwd?q:1-q)};
+  const done=ok=>{cancelAnimationFrame(raf); endTurn=null; leaf.remove(); idx=ok?n:old; mark(); typeMessage(); if(!ok||!fwd) finish()};
+  const settle=ok=>{
+    const from=q, to=ok?1:0, ms=Math.max(350,2200*Math.abs(to-from)), t0=performance.now();
+    if(ok) Sound.play(CONFIG.items[n].music);
+    endTurn=()=>done(ok);
+    const step=now=>{const k=Math.min(1,(now-t0)/ms), e=from?1-(1-k)*(1-k):.5-Math.cos(Math.PI*k)/2;
+      set(from+(to-from)*e); if(k<1) raf=requestAnimationFrame(step); else done(ok)};
+    raf=requestAnimationFrame(step);
+  };
+  set(0); endTurn=()=>done(false);
+  return {set,settle,get q(){return q}};
+}
 function show(i,started){
   endTurn&&endTurn();
-  const old=idx, n=(i+photos.length)%photos.length, d=Math.sign(n-old);
-  idx=n; clearTimeout(auto); clearTimeout(typing); finish=null;
-  if(!started) Sound.play(CONFIG.items[n].music);
-  if(started||!d||reduce){mark(); typeMessage(); return}
-  const fwd=d>0, t=document.createElement("div"); t.className="turn"; t.setAttribute("aria-hidden","true");
-  t.style.left=fwd?"var(--pw)":"0"; t.style.transformOrigin=fwd?"0 50%":"100% 50%";
-  t.append(face("a",fwd?"right":"left",old), face("b",fwd?"left":"right",n)); book.append(t);
-  if(fwd) msg.textContent=""; else mark();
-  const a=t.animate([{transform:"rotateY(0deg)"},{transform:`rotateY(${fwd?-180:180}deg)`}],{duration:1400,easing:"cubic-bezier(.45,.05,.35,1)",fill:"forwards"});
-  endTurn=()=>{endTurn=null; a.onfinish=null; t.remove(); mark(); typeMessage(); if(!fwd) finish()};
-  a.onfinish=endTurn;
+  const n=(i+photos.length)%photos.length;
+  if(started||n===idx||reduce){idx=n; clearTimeout(auto); mark(); if(!started) Sound.play(CONFIG.items[n].music); typeMessage(); return}
+  beginTurn(n).settle(true);
 }
 const go=d=>show(idx+d);
 /* move on when the song ends; with no song, a few seconds after the words finish */
-const advance=()=>{if(state==="open"&&$("#lightbox").hidden&&idx<photos.length-1) go(1)};
+const advance=()=>{if(state==="open"&&!drag?.turn&&$("#lightbox").hidden&&idx<photos.length-1) go(1)};
 Sound.audio.onended=advance;
-let sx=null; const right=$(".page.right");
-right.addEventListener("pointerdown",e=>sx=e.clientX);
-right.addEventListener("pointerup",e=>{const d=e.clientX-sx; if(sx!==null&&state==="open"&&Math.abs(d)>30) go(d<0?1:-1); sx=null});
+let drag=null;
+book.addEventListener("pointerdown",e=>{
+  const s=e.target.closest(".slide"); if(s) delete s.dataset.swiped;
+  if(state==="open"&&!e.target.closest(".nav")) drag={x:e.clientX,y:e.clientY,turn:null,v:0,last:e.clientX,id:e.pointerId};
+});
+book.addEventListener("pointermove",e=>{
+  if(!drag||e.pointerId!==drag.id) return;
+  const dx=e.clientX-drag.x;
+  if(!drag.turn){
+    if(Math.abs(dx)<8||Math.abs(dx)<Math.abs(e.clientY-drag.y)) return;
+    endTurn&&endTurn();
+    const d=dx<0?1:-1, n=idx+d; if(n<0||n>=photos.length){drag=null; return}
+    book.setPointerCapture(e.pointerId); drag.d=d; drag.turn=beginTurn(n);
+  }
+  drag.v=(e.clientX-drag.last)*-drag.d; drag.last=e.clientX;
+  drag.turn.set(-dx*drag.d/(book.clientWidth*.85));
+});
+const drop_=cancel=>{if(!drag) return; const t=drag.turn; if(t) t.settle(!cancel&&(t.q>.4||drag.v>4)); drag=null};
+addEventListener("pointerup",()=>drop_(false)); addEventListener("pointercancel",()=>drop_(true));
 const wait=()=>{clearTimeout(auto); if(!Sound.playing()&&!Sound.audio.ended) auto=setTimeout(advance,6000)};
-box.addEventListener("pointerdown",e=>{swipe=e.clientX; const s=e.target.closest(".slide"); s&&delete s.dataset.swiped});
-box.addEventListener("pointerup",e=>{if(swipe===null)return; const d=e.clientX-swipe; swipe=null; if(Math.abs(d)>30){const s=e.target.closest(".slide"); s&&(s.dataset.swiped=1); go(d<0?1:-1)}});
 $(".prev").onclick=()=>go(-1); $(".next").onclick=()=>go(1);
 $("#lightbox").onclick=()=>{$("#lightbox").hidden=true; if(Sound.audio.ended) advance(); else wait()};
 addEventListener("keydown",e=>{if(e.key==="Escape") $("#lightbox").hidden=true; if(state!=="open")return; if(e.key==="ArrowLeft") go(-1); if(e.key==="ArrowRight") go(1)});
@@ -636,6 +693,7 @@ msg.addEventListener("keydown",e=>{if(e.key==="Enter"&&finish) finish()});
 
 function render(){layout(); drawCard(ratio); drawEnvelope(); if(state==="tied"){measure(); drawTied()}}
 function reset(){
+  drag=null;
   endTurn&&endTurn();
   timers.forEach(clearTimeout); timers=[]; clearTimeout(typing); clearTimeout(auto); Sound.stop(); cancelAnimationFrame(raf); msg.textContent="";
   state="tied"; p=0; hand={...REST};
